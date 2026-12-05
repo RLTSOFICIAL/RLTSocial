@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RLT Social — sua comunidade</title>
+  <meta name="description" content="RLT Social: amigos, comunidades e RLTSTube.">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--purple:#6d3c91;--purple2:#8e5bb0;--lav:#eee5f5;--ink:#34263d;--muted:#786b80;--line:#e5dce9;--bg:#f5f2f7}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px Arial,Helvetica,sans-serif}
+    button,input,textarea{font:inherit} button{cursor:pointer}
+    .top{background:linear-gradient(120deg,#4d286e,#8550a7);color:white;padding:14px max(18px,calc((100% - 1120px)/2));display:flex;align-items:center;justify-content:space-between;gap:15px;box-shadow:0 2px 8px #0002}
+    .brand{font-size:25px;font-weight:bold;letter-spacing:-1px}.brand span{color:#f6d8ff}
+    .top small{opacity:.85}.layout{max-width:1120px;margin:22px auto;padding:0 14px;display:grid;grid-template-columns:220px minmax(0,1fr) 235px;gap:16px}
+    .panel,.card{background:white;border:1px solid var(--line);border-radius:9px;box-shadow:0 2px 7px #3215440a}
+    .panel{padding:15px;height:max-content}.card{padding:17px;margin-bottom:15px}
+    .nav button{display:block;width:100%;text-align:left;padding:11px;border:0;border-radius:6px;background:transparent;color:var(--ink);margin:2px 0}
+    .nav button:hover,.nav button.active{background:var(--lav);color:var(--purple);font-weight:bold}
+    .nav .tube{color:#b52e54;font-weight:bold}.section-title{font-size:18px;margin:0 0 13px;color:var(--purple)}
+    .muted{color:var(--muted);font-size:13px}.avatar{width:46px;height:46px;border-radius:50%;object-fit:cover;background:#e8d9ef;display:inline-grid;place-items:center;color:var(--purple);font-weight:bold;flex-shrink:0}
+    .profile-head{display:flex;align-items:center;gap:12px}.profile-head h3{margin:0 0 4px}
+    .field{width:100%;padding:11px;border:1px solid #d9cddd;border-radius:6px;margin:6px 0 10px;background:white}
+    textarea.field{min-height:85px;resize:vertical}.btn{background:var(--purple);color:white;border:0;border-radius:6px;padding:10px 15px;font-weight:bold}.btn:hover{background:#512a70}.btn.secondary{background:#eee7f2;color:var(--purple)}.btn.danger{background:#a53c50}
+    .row{display:flex;align-items:center;gap:10px}.spread{justify-content:space-between}.hidden{display:none!important}
+    .post{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.post p{white-space:pre-wrap;line-height:1.5}.video-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:13px}
+    .video-card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:white}.video-card video{width:100%;aspect-ratio:16/9;background:#17121b;display:block}.video-info{padding:10px}.video-info strong{display:block;margin-bottom:5px}
+    .video-upload{border:2px dashed #cbb8d6;border-radius:8px;padding:17px;text-align:center;background:#fbf9fc}
+    .tag{display:inline-block;background:#f1e8f6;color:var(--purple);padding:4px 8px;border-radius:20px;font-size:12px}
+    .auth-wrap{max-width:440px;margin:65px auto;padding:0 15px}.auth-wrap .card{padding:25px}.notice{padding:11px;border-radius:6px;background:#fff6dc;color:#76551a;font-size:13px;margin:12px 0}
+    .empty{text-align:center;padding:28px;color:var(--muted)}.right-item{padding:9px 0;border-bottom:1px solid var(--line)}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+    @media(max-width:850px){.layout{grid-template-columns:190px minmax(0,1fr)}.rightbar{display:none}}
+    @media(max-width:600px){.layout{display:block;margin:12px auto}.leftbar{margin-bottom:12px}.nav{display:flex;overflow:auto;gap:4px}.nav button{white-space:nowrap;width:auto}.top{padding:13px 16px}.top small{display:none}}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">RLT <span>Social</span></div>
+    <small>Conectando pessoas, ideias e tecnologia.</small>
+    <button id="logoutBtn" class="btn secondary hidden">Sair</button>
+  </header>
+
+  <section id="authScreen" class="auth-wrap">
+    <div class="card">
+      <h1 class="section-title">Entre na comunidade!</h1>
+      <p class="muted">Entre ou crie sua conta para acessar o RLT Social.</p>
+      <div id="authMessage" class="notice hidden"></div>
+      <label for="email">E-mail</label><input id="email" class="field" type="email" placeholder="seu@email.com" autocomplete="email">
+      <label for="password">Senha</label><input id="password" class="field" type="password" placeholder="Mínimo de 6 caracteres" autocomplete="current-password">
+      <div class="row">
+        <button id="loginBtn" class="btn">Entrar</button>
+        <button id="signupBtn" class="btn secondary">Criar conta</button>
+      </div>
+      <p class="muted">Ao criar uma conta, confirme seu e-mail caso o Supabase solicite.</p>
+    </div>
+  </section>
+
+  <main id="app" class="layout hidden">
+    <aside class="panel leftbar">
+      <div class="profile-head" style="margin-bottom:15px">
+        <div id="sideAvatar" class="avatar">RL</div>
+        <div><strong id="sideName">Meu perfil</strong><div class="muted">Bem-vindo(a)!</div></div>
+      </div>
+      <nav class="nav">
+        <button class="active" data-page="home">⌂ Início</button>
+        <button data-page="profile">☺ Meu perfil</button>
+        <button data-page="tube" class="tube">▶ RLTSTube</button>
+        <button data-page="friends">♡ Amigos</button>
+        <button data-page="communities">▦ Comunidades</button>
+      </nav>
+      <p class="muted" style="margin:16px 4px 0">RLT Social • versão inicial</p>
+    </aside>
+
+    <section>
+      <div id="homePage" class="page">
+        <div class="card">
+          <h2 class="section-title">O que está acontecendo?</h2>
+          <textarea id="postText" class="field" placeholder="Compartilhe uma novidade com seus amigos..."></textarea>
+          <div class="row spread"><span class="muted">Seu mural está esperando por você.</span><button id="publishBtn" class="btn">Publicar</button></div>
+        </div>
+        <div class="card">
+          <h2 class="section-title">Atualizações da comunidade</h2>
+          <div id="feed"><div class="empty">Carregando publicações...</div></div>
+        </div>
+      </div>
+
+      <div id="profilePage" class="page hidden">
+        <div class="card">
+          <h2 class="section-title">Meu perfil</h2>
+          <label>Nome de exibição</label><input id="displayName" class="field" maxlength="40" placeholder="Como quer ser chamado?">
+          <label>Sobre mim</label><textarea id="bio" class="field" maxlength="300" placeholder="Conte um pouco sobre você..."></textarea>
+          <button id="saveProfileBtn" class="btn">Salvar perfil</button>
+          <p id="profileMessage" class="muted"></p>
+        </div>
+      </div>
+
+      <div id="tubePage" class="page hidden">
+        <div class="card">
+          <h2 class="section-title">▶ RLTSTube</h2>
+          <p class="muted">Seu espaço para publicar vídeos, tutoriais, projetos e momentos especiais.</p>
+          <div class="video-upload">
+            <strong>Enviar um vídeo para o RLTSTube</strong>
+            <input id="videoFile" class="field" type="file" accept="video/*">
+            <input id="videoTitle" class="field" maxlength="100" placeholder="Título do vídeo">
+            <textarea id="videoDescription" class="field" maxlength="500" placeholder="Descrição do vídeo (opcional)"></textarea>
+            <button id="uploadBtn" class="btn">Enviar vídeo</button>
+            <p id="uploadStatus" class="muted">Formatos dependem do navegador. O limite inicial é de 100 MB por vídeo.</p>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="section-title">Vídeos da comunidade</h2>
+          <div id="videoList" class="video-grid"><div class="empty">Carregando vídeos...</div></div>
+        </div>
+      </div>
+
+      <div id="friendsPage" class="page hidden">
+        <div class="card"><h2 class="section-title">Amigos</h2><p>Esta área será usada para procurar pessoas e enviar solicitações de amizade.</p><span class="tag">Próxima etapa</span></div>
+      </div>
+      <div id="communitiesPage" class="page hidden">
+        <div class="card"><h2 class="section-title">Comunidades</h2><p>Crie comunidades sobre tecnologia, eletrônica, games e seus assuntos favoritos.</p><span class="tag">Próxima etapa</span></div>
+      </div>
+    </section>
+
+    <aside class="panel rightbar">
+      <h3 class="section-title">Sobre o RLT Social</h3>
+      <p class="muted">Uma comunidade para compartilhar ideias, conhecer pessoas e publicar vídeos.</p>
+      <div class="right-item"><strong>RLTSTube</strong><div class="muted">Vídeos da comunidade</div></div>
+      <div class="right-item"><strong>Seu espaço</strong><div class="muted">Seu perfil e suas publicações</div></div>
+      <div class="right-item"><strong>Em construção</strong><div class="muted">Novos recursos em breve</div></div>
+    </aside>
+  </main>
+  <footer>RLT Social — projeto independente da RLTS Oficial.</footer>
+
+<script>
+/* 1. Crie um projeto em https://supabase.com
+   2. Em Project Settings > API, copie Project URL e anon/public key.
+   3. Cole os dois valores abaixo. Nunca coloque a service_role key no site. */
+const SUPABASE_URL = "https://bpwmxzxormbqurmwsfvp.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwd214enhvcm1icXVybXdzZnZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MDI2NzEsImV4cCI6MjExMjA3ODY3MX0.Iowub-2RnUP7KphLCqMUCTy3zRDGJCJQdSwNcJlH0b4";
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+
+let db = null, currentUser = null, currentProfile = null;
+const $ = id => document.getElementById(id);
+const show = (id, yes=true) => $(id).classList.toggle("hidden", !yes);
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function message(text, isError=false) {
+  $("authMessage").textContent = text;
+  $("authMessage").style.background = isError ? "#fde8e8" : "#fff6dc";
+  $("authMessage").style.color = isError ? "#922" : "#76551a";
+  show("authMessage");
+}
+function configured() {
+  return !SUPABASE_URL.includes("COLE_AQUI") && !SUPABASE_ANON_KEY.includes("COLE_AQUI");
+}
+async function start() {
+  if (!configured()) { message("Configure SUPABASE_URL e SUPABASE_ANON_KEY no final do arquivo index.html antes de usar.", true); return; }
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const {data:{session}} = await db.auth.getSession();
+  if (session) await enterApp(session.user);
+  db.auth.onAuthStateChange(async (_event, session) => {
+    if (session && !currentUser) await enterApp(session.user);
+    if (!session) { currentUser=null; show("app",false); show("authScreen",true); show("logoutBtn",false); }
+  });
+}
+async function enterApp(user) {
+  currentUser = user;
+  show("authScreen",false); show("app",true); show("logoutBtn",true);
+  await loadProfile(); await loadFeed(); await loadVideos();
+}
+async function loadProfile() {
+  const {data,error} = await db.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();
+  if (error) { console.error(error); return; }
+  currentProfile = data || {display_name: currentUser.email.split("@")[0], bio:""};
+  $("displayName").value = currentProfile.display_name || "";
+  $("bio").value = currentProfile.bio || "";
+  $("sideName").textContent = currentProfile.display_name || "Meu perfil";
+  $("sideAvatar").textContent = (currentProfile.display_name || "RL").slice(0,2).toUpperCase();
+}
+async function loadFeed() {
+  const {data,error} = await db.from("posts").select("id,content,created_at,user_id,profiles(display_name)").order("created_at",{ascending:false}).limit(50);
+  if(error){$("feed").innerHTML='<div class="empty">Não foi possível carregar o mural. Confira a configuração do banco.</div>';console.error(error);return;}
+  if(!data.length){$("feed").innerHTML='<div class="empty">Ainda não há publicações. Seja o primeiro a postar!</div>';return;}
+  $("feed").innerHTML = data.map(p=>`<article class="post"><div class="row"><div class="avatar">${escapeHtml((p.profiles?.display_name||"RL").slice(0,2).toUpperCase())}</div><div><strong>${escapeHtml(p.profiles?.display_name||"Usuário")}</strong><div class="muted">${new Date(p.created_at).toLocaleString("pt-BR")}</div></div></div><p>${escapeHtml(p.content)}</p></article>`).join("");
+}
+async function loadVideos() {
+  const {data,error} = await db.from("videos").select("id,title,description,storage_path,created_at,user_id,profiles(display_name)").order("created_at",{ascending:false}).limit(60);
+  if(error){$("videoList").innerHTML='<div class="empty">Não foi possível carregar os vídeos. Confira a configuração.</div>';console.error(error);return;}
+  if(!data.length){$("videoList").innerHTML='<div class="empty">Nenhum vídeo publicado ainda. Envie o primeiro!</div>';return;}
+  $("videoList").innerHTML = data.map(v=>{
+    const {data:urlData} = db.storage.from("rltstube").getPublicUrl(v.storage_path);
+    return `<article class="video-card"><video controls preload="metadata" src="${escapeHtml(urlData.publicUrl)}"></video><div class="video-info"><strong>${escapeHtml(v.title)}</strong><div class="muted">${escapeHtml(v.profiles?.display_name||"Usuário")} · ${new Date(v.created_at).toLocaleDateString("pt-BR")}</div><p class="muted">${escapeHtml(v.description||"")}</p></div></article>`;
+  }).join("");
+}
+$("loginBtn").onclick = async()=>{
+  if(!db){message("Configure primeiro a conexão com o Supabase.",true);return;}
+  const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  if(error) message(error.message,true);
+};
+$("signupBtn").onclick = async()=>{
+  if(!db){message("Configure primeiro a conexão com o Supabase.",true);return;}
+  const {error}=await db.auth.signUp({email:$("email").value.trim(),password:$("password").value});
+  if(error) message(error.message,true); else message("Cadastro enviado! Se a confirmação de e-mail estiver ativada, verifique sua caixa de entrada.");
+};
+$("logoutBtn").onclick = async()=>{await db.auth.signOut();};
+document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>{
+  document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===btn));
+  document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
+  $(btn.dataset.page+"Page").classList.remove("hidden");
+}));
+$("publishBtn").onclick = async()=>{
+  const content=$("postText").value.trim(); if(!content)return;
+  const {error}=await db.from("posts").insert({user_id:currentUser.id,content});
+  if(error){alert("Erro ao publicar: "+error.message);return;}
+  $("postText").value=""; await loadFeed();
+};
+$("saveProfileBtn").onclick = async()=>{
+  const display_name=$("displayName").value.trim(), bio=$("bio").value.trim();
+  if(!display_name){$("profileMessage").textContent="Informe um nome.";return;}
+  const {error}=await db.from("profiles").upsert({id:currentUser.id,display_name,bio,updated_at:new Date().toISOString()});
+  $("profileMessage").textContent=error ? "Erro: "+error.message : "Perfil salvo!";
+  if(!error) await loadProfile();
+};
+$("uploadBtn").onclick = async()=>{
+  const file=$("videoFile").files[0], title=$("videoTitle").value.trim();
+  if(!file){$("uploadStatus").textContent="Selecione um vídeo primeiro.";return;}
+  if(!title){$("uploadStatus").textContent="Digite um título para o vídeo.";return;}
+  if(file.size>MAX_VIDEO_BYTES){$("uploadStatus").textContent="O vídeo ultrapassa o limite inicial de 100 MB.";return;}
+  if(!file.type.startsWith("video/")){$("uploadStatus").textContent="Selecione um arquivo de vídeo válido.";return;}
+  $("uploadBtn").disabled=true; $("uploadStatus").textContent="Enviando vídeo... não feche esta página.";
+  const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  const path=`${currentUser.id}/${Date.now()}-${safeName}`;
+  const {error:uploadError}=await db.storage.from("rltstube").upload(path,file,{contentType:file.type,upsert:false});
+  if(uploadError){$("uploadStatus").textContent="Falha no envio: "+uploadError.message;$("uploadBtn").disabled=false;return;}
+  const {error:insertError}=await db.from("videos").insert({user_id:currentUser.id,title,description:$("videoDescription").value.trim(),storage_path:path});
+  if(insertError){
+    await db.storage.from("rltstube").remove([path]);
+    $("uploadStatus").textContent="O arquivo foi enviado, mas não foi possível registrar o vídeo: "+insertError.message;
+  }else{
+    $("uploadStatus").textContent="Vídeo publicado com sucesso!";
+    $("videoFile").value="";$("videoTitle").value="";$("videoDescription").value="";
+    await loadVideos();
+  }
+  $("uploadBtn").disabled=false;
+};
+start();
+</script>
+</body>
+</html>
