@@ -29,6 +29,9 @@
     .tag{display:inline-block;background:#f1e8f6;color:var(--purple);padding:4px 8px;border-radius:20px;font-size:12px}
     .auth-wrap{max-width:440px;margin:65px auto;padding:0 15px}.auth-wrap .card{padding:25px}.notice{padding:11px;border-radius:6px;background:#fff6dc;color:#76551a;font-size:13px;margin:12px 0}
     .empty{text-align:center;padding:28px;color:var(--muted)}.right-item{padding:9px 0;border-bottom:1px solid var(--line)}
+    .person-row{display:flex;align-items:center;gap:11px;padding:12px 2px;border-top:1px solid var(--line)}
+    .person-row:first-child{border-top:0}.person-info{flex:1;min-width:0}.person-info strong{display:block;overflow-wrap:anywhere}
+    .person-actions{display:flex;gap:6px;flex-wrap:wrap}.person-actions .btn{padding:8px 10px;font-size:13px}.btn:disabled{opacity:.55;cursor:not-allowed}
     footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
     @media(max-width:850px){.layout{grid-template-columns:190px minmax(0,1fr)}.rightbar{display:none}}
     @media(max-width:600px){.layout{display:block;margin:12px auto}.leftbar{margin-bottom:12px}.nav{display:flex;overflow:auto;gap:4px}.nav button{white-space:nowrap;width:auto}.top{padding:13px 16px}.top small{display:none}}
@@ -115,7 +118,15 @@
       </div>
 
       <div id="friendsPage" class="page hidden">
-        <div class="card"><h2 class="section-title">Amigos</h2><p>Esta área será usada para procurar pessoas e enviar solicitações de amizade.</p><span class="tag">Próxima etapa</span></div>
+        <div class="card">
+          <h2 class="section-title">♡ Encontrar pessoas</h2>
+          <p class="muted">Pesquise pelo nome de exibição para encontrar pessoas e enviar solicitações de amizade.</p>
+          <div class="row"><input id="friendSearch" class="field" style="margin-bottom:0" maxlength="40" placeholder="Digite um nome..."><button id="friendSearchBtn" class="btn">Buscar</button></div>
+          <div id="friendSearchResults"><div class="empty">Digite um nome para começar a busca.</div></div>
+        </div>
+        <div class="card"><h2 class="section-title">Solicitações recebidas <span id="incomingCount" class="tag">0</span></h2><div id="incomingRequests"><div class="empty">Nenhuma solicitação recebida.</div></div></div>
+        <div class="card"><h2 class="section-title">Solicitações enviadas</h2><div id="outgoingRequests"><div class="empty">Nenhuma solicitação enviada.</div></div></div>
+        <div class="card"><h2 class="section-title">Meus amigos</h2><div id="friendsList"><div class="empty">Você ainda não adicionou amigos.</div></div></div>
       </div>
       <div id="communitiesPage" class="page hidden">
         <div class="card"><h2 class="section-title">Comunidades</h2><p>Crie comunidades sobre tecnologia, eletrônica, games e seus assuntos favoritos.</p><span class="tag">Próxima etapa</span></div>
@@ -136,8 +147,8 @@
 /* 1. Crie um projeto em https://supabase.com
    2. Em Project Settings > API, copie Project URL e anon/public key.
    3. Cole os dois valores abaixo. Nunca coloque a service_role key no site. */
-const SUPABASE_URL = "https://bpwmxzxormbqurmwsfvp.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwd214enhvcm1icXVybXdzZnZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MDI2NzEsImV4cCI6MjExMjA3ODY3MX0.Iowub-2RnUP7KphLCqMUCTy3zRDGJCJQdSwNcJlH0b4";
+const SUPABASE_URL = "COLE_AQUI_SUA_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "COLE_AQUI_SUA_CHAVE_ANON_PUBLIC";
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 let db = null, currentUser = null, currentProfile = null;
@@ -192,6 +203,65 @@ async function loadVideos() {
     return `<article class="video-card"><video controls preload="metadata" src="${escapeHtml(urlData.publicUrl)}"></video><div class="video-info"><strong>${escapeHtml(v.title)}</strong><div class="muted">${escapeHtml(v.profiles?.display_name||"Usuário")} · ${new Date(v.created_at).toLocaleDateString("pt-BR")}</div><p class="muted">${escapeHtml(v.description||"")}</p></div></article>`;
   }).join("");
 }
+
+function initials(name){return String(name||"RL").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase()||"RL";}
+function personRow(profile,actions=""){
+ const name=escapeHtml(profile?.display_name||"Usuário"),bio=escapeHtml(profile?.bio||"");
+ return `<div class="person-row"><div class="avatar">${initials(profile?.display_name)}</div><div class="person-info"><strong>${name}</strong><div class="muted">${bio||"Membro do RLT Social"}</div></div><div class="person-actions">${actions}</div></div>`;
+}
+async function loadFriendArea(){if(!currentUser)return;await Promise.all([loadFriendRequests(),loadFriends()]);}
+async function searchPeople(){
+ const term=$("friendSearch").value.trim();
+ if(term.length<2){$("friendSearchResults").innerHTML='<div class="empty">Digite pelo menos 2 caracteres.</div>';return;}
+ $("friendSearchResults").innerHTML='<div class="empty">Pesquisando...</div>';
+ const {data,error}=await db.from("profiles").select("id,display_name,bio").ilike("display_name",`%${term}%`).neq("id",currentUser.id).order("display_name",{ascending:true}).limit(20);
+ if(error){console.error(error);$("friendSearchResults").innerHTML=`<div class="empty">Erro na busca: ${escapeHtml(error.message)}</div>`;return;}
+ if(!data.length){$("friendSearchResults").innerHTML='<div class="empty">Ninguém encontrado com esse nome.</div>';return;}
+ const {data:relations,error:relError}=await db.from("friend_requests").select("id,requester_id,addressee_id,status").or(`requester_id.eq.${currentUser.id},addressee_id.eq.${currentUser.id}`);
+ if(relError){console.error(relError);$("friendSearchResults").innerHTML=`<div class="empty">Não foi possível verificar amizades: ${escapeHtml(relError.message)}. Execute friends.sql.</div>`;return;}
+ $("friendSearchResults").innerHTML=data.map(person=>{
+  const relation=(relations||[]).find(r=>(r.requester_id===person.id||r.addressee_id===person.id)&&(r.status==="pending"||r.status==="accepted"));
+  let action=`<button class="btn" data-friend-action="send" data-user-id="${person.id}">Adicionar</button>`;
+  if(relation?.status==="accepted")action='<span class="tag">Já são amigos</span>';
+  else if(relation?.status==="pending"&&relation.requester_id===currentUser.id)action='<span class="tag">Solicitação enviada</span>';
+  else if(relation?.status==="pending")action='<span class="tag">Enviou solicitação</span>';
+  return personRow(person,action);
+ }).join("");
+}
+async function sendFriendRequest(userId){
+ const {error}=await db.from("friend_requests").insert({requester_id:currentUser.id,addressee_id:userId,status:"pending"});
+ if(error){alert(error.code==="23505"?"Já existe uma solicitação ou amizade entre essas contas.":"Não foi possível enviar a solicitação: "+error.message);return;}
+ await searchPeople();await loadFriendArea();
+}
+async function loadFriendRequests(){
+ const {data,error}=await db.from("friend_requests").select("id,requester_id,addressee_id,status,created_at,requester:profiles!friend_requests_requester_id_fkey(id,display_name,bio),addressee:profiles!friend_requests_addressee_id_fkey(id,display_name,bio)").eq("status","pending").or(`requester_id.eq.${currentUser.id},addressee_id.eq.${currentUser.id}`).order("created_at",{ascending:false});
+ if(error){console.error(error);const msg=`<div class="empty">Não foi possível carregar solicitações: ${escapeHtml(error.message)}. Execute friends.sql.</div>`;$("incomingRequests").innerHTML=msg;$("outgoingRequests").innerHTML=msg;$("incomingCount").textContent="!";return;}
+ const incoming=data.filter(r=>r.addressee_id===currentUser.id),outgoing=data.filter(r=>r.requester_id===currentUser.id);
+ $("incomingCount").textContent=String(incoming.length);
+ $("incomingRequests").innerHTML=incoming.length?incoming.map(r=>personRow(r.requester,`<button class="btn" data-friend-action="accept" data-request-id="${r.id}">Aceitar</button><button class="btn secondary" data-friend-action="reject" data-request-id="${r.id}">Recusar</button>`)).join(""):'<div class="empty">Nenhuma solicitação recebida.</div>';
+ $("outgoingRequests").innerHTML=outgoing.length?outgoing.map(r=>personRow(r.addressee,`<button class="btn secondary" data-friend-action="cancel" data-request-id="${r.id}">Cancelar</button>`)).join(""):'<div class="empty">Nenhuma solicitação enviada.</div>';
+}
+async function loadFriends(){
+ const {data,error}=await db.from("friend_requests").select("id,requester_id,addressee_id,created_at,requester:profiles!friend_requests_requester_id_fkey(id,display_name,bio),addressee:profiles!friend_requests_addressee_id_fkey(id,display_name,bio)").eq("status","accepted").or(`requester_id.eq.${currentUser.id},addressee_id.eq.${currentUser.id}`).order("created_at",{ascending:false});
+ if(error){console.error(error);$("friendsList").innerHTML=`<div class="empty">Não foi possível carregar amigos: ${escapeHtml(error.message)}. Confira friends.sql.</div>`;return;}
+ if(!data.length){$("friendsList").innerHTML='<div class="empty">Você ainda não adicionou amigos. Use a busca acima para encontrar pessoas!</div>';return;}
+ $("friendsList").innerHTML=data.map(r=>{const friend=r.requester_id===currentUser.id?r.addressee:r.requester;return personRow(friend,`<button class="btn secondary" data-friend-action="remove" data-request-id="${r.id}">Desfazer amizade</button>`);}).join("");
+}
+async function updateFriendRequest(requestId,status){
+ const {error}=await db.from("friend_requests").update({status}).eq("id",requestId).eq("addressee_id",currentUser.id).eq("status","pending");
+ if(error){alert("Não foi possível atualizar a solicitação: "+error.message);return;}await loadFriendArea();if($("friendSearch").value.trim().length>=2)await searchPeople();
+}
+async function deleteFriendRequest(requestId){
+ const {error}=await db.from("friend_requests").delete().eq("id",requestId);
+ if(error){alert("Não foi possível remover a solicitação/amizade: "+error.message);return;}await loadFriendArea();if($("friendSearch").value.trim().length>=2)await searchPeople();
+}
+$("friendSearchBtn").onclick=searchPeople;
+$("friendSearch").addEventListener("keydown",event=>{if(event.key==="Enter")searchPeople();});
+$("friendSearchResults").addEventListener("click",async event=>{const b=event.target.closest("button[data-friend-action]");if(b?.dataset.friendAction==="send")await sendFriendRequest(b.dataset.userId);});
+$("incomingRequests").addEventListener("click",async event=>{const b=event.target.closest("button[data-friend-action]");if(!b)return;if(b.dataset.friendAction==="accept")await updateFriendRequest(b.dataset.requestId,"accepted");if(b.dataset.friendAction==="reject")await updateFriendRequest(b.dataset.requestId,"rejected");});
+$("outgoingRequests").addEventListener("click",async event=>{const b=event.target.closest("button[data-friend-action]");if(b?.dataset.friendAction==="cancel")await deleteFriendRequest(b.dataset.requestId);});
+$("friendsList").addEventListener("click",async event=>{const b=event.target.closest("button[data-friend-action]");if(b?.dataset.friendAction==="remove"&&confirm("Tem certeza de que deseja desfazer esta amizade?"))await deleteFriendRequest(b.dataset.requestId);});
+
 $("loginBtn").onclick = async()=>{
   if(!db){message("Configure primeiro a conexão com o Supabase.",true);return;}
   const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
@@ -207,6 +277,7 @@ document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("clic
   document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b===btn));
   document.querySelectorAll(".page").forEach(p=>p.classList.add("hidden"));
   $(btn.dataset.page+"Page").classList.remove("hidden");
+  if(btn.dataset.page==="friends") loadFriendArea();
 }));
 $("publishBtn").onclick = async()=>{
   const content=$("postText").value.trim(); if(!content)return;
